@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ChartOfAccount;
 use App\Models\Expense;
+use App\Models\Income;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\JournalEntry;
@@ -412,6 +413,26 @@ class AutoJournalService
             $lines,
             auth()->id() ?? 1,
             $referenceId,
+        );
+    }
+
+    public function journalIncome(Income $income): void
+    {
+        if ($this->entryExists($income, 'income')) {
+            return;
+        }
+
+        $this->createEntry(
+            'INC-'.$income->id,
+            'income',
+            $income->income_date ?? now(),
+            'Pendapatan: '.($income->label ?? 'Pemasukan #'.$income->id),
+            $income,
+            [
+                [$this->getDefaultAccount('asset', 'Cash'), (float) $income->amount, 0.0, 'Kas masuk'],
+                [$this->getDefaultAccount('income', 'Service Revenue'), 0.0, (float) $income->amount, 'Pendapatan operasional'],
+            ],
+            $income->created_by ?? auth()->id() ?? 1,
         );
     }
 

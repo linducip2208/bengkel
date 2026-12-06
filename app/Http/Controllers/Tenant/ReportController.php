@@ -595,11 +595,23 @@ class ReportController extends Controller
         $end = $request->get('end_date', now()->toDateString());
 
         $revenueAccounts = ChartOfAccount::where('type', 'income')->where('is_active', true)->get();
-        $cogsAccounts = ChartOfAccount::whereIn('name', ['Cost of Goods Sold', 'COGS'])
-            ->orWhere('code', '5100')
-            ->where('is_active', true)
+        $cogsAccounts = ChartOfAccount::where('is_active', true)
+            ->where(function ($q) {
+                $q->whereIn('name', ['Cost of Goods Sold', 'COGS'])
+                    ->orWhere('code', '5100');
+            })
             ->get();
-        $expenseAccounts = ChartOfAccount::where('type', 'expense')->where('is_active', true)->get();
+        // General expenses must NOT include COGS accounts (they are already
+        // deducted in gross profit — counting them twice understates profit).
+        $expenseAccounts = ChartOfAccount::where('type', 'expense')->where('is_active', true)
+            ->where(function ($q) {
+                $q->where('code', '!=', '5100')->orWhereNull('code');
+            })
+            ->where(function ($q) {
+                $q->where('name', 'not like', 'Cost of Goods Sold%')
+                    ->where('name', 'not like', 'COGS%');
+            })
+            ->get();
 
         $revenueAccounts->each(function ($a) use ($start, $end) {
             $a->balance = JournalEntryLine::where('chart_of_account_id', $a->id)
@@ -805,11 +817,23 @@ class ReportController extends Controller
         $end = $filters['end_date'] ?? now()->toDateString();
 
         $revenueAccounts = ChartOfAccount::where('type', 'income')->where('is_active', true)->get();
-        $cogsAccounts = ChartOfAccount::whereIn('name', ['Cost of Goods Sold', 'COGS'])
-            ->orWhere('code', '5100')
-            ->where('is_active', true)
+        $cogsAccounts = ChartOfAccount::where('is_active', true)
+            ->where(function ($q) {
+                $q->whereIn('name', ['Cost of Goods Sold', 'COGS'])
+                    ->orWhere('code', '5100');
+            })
             ->get();
-        $expenseAccounts = ChartOfAccount::where('type', 'expense')->where('is_active', true)->get();
+        // General expenses must NOT include COGS accounts (they are already
+        // deducted in gross profit — counting them twice understates profit).
+        $expenseAccounts = ChartOfAccount::where('type', 'expense')->where('is_active', true)
+            ->where(function ($q) {
+                $q->where('code', '!=', '5100')->orWhereNull('code');
+            })
+            ->where(function ($q) {
+                $q->where('name', 'not like', 'Cost of Goods Sold%')
+                    ->where('name', 'not like', 'COGS%');
+            })
+            ->get();
 
         $revenueAccounts->each(function ($a) use ($start, $end) {
             $a->balance = JournalEntryLine::where('chart_of_account_id', $a->id)

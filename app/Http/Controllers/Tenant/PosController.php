@@ -115,8 +115,8 @@ class PosController extends Controller
 
         $physicalTotal = null;
         $hasPhysicalCount = false;
-        if (! empty($validated['denominations'])) {
-            DB::transaction(function () use ($session, $validated, &$physicalTotal, &$hasPhysicalCount) {
+        DB::transaction(function () use ($session, $validated, $expected, &$physicalTotal, &$hasPhysicalCount) {
+            if (! empty($validated['denominations'])) {
                 $total = 0;
                 foreach ($validated['denominations'] as $item) {
                     $denomination = (int) $item['denomination'];
@@ -136,19 +136,19 @@ class PosController extends Controller
                     ]);
                 }
                 $physicalTotal = $total;
-            });
-        }
+            }
 
-        $closingBalance = $hasPhysicalCount ? $physicalTotal : $validated['closing_balance'];
+            $closingBalance = $hasPhysicalCount ? $physicalTotal : $validated['closing_balance'];
 
-        $session->update([
-            'closed_at' => now(),
-            'closing_balance' => $closingBalance,
-            'expected_balance' => $expected,
-            'difference' => $closingBalance - $expected,
-            'status' => 'closed',
-            'notes' => trim(($session->notes ? $session->notes."\n---\n" : '').($validated['notes'] ?? '')),
-        ]);
+            $session->update([
+                'closed_at' => now(),
+                'closing_balance' => $closingBalance,
+                'expected_balance' => $expected,
+                'difference' => $closingBalance - $expected,
+                'status' => 'closed',
+                'notes' => trim(($session->notes ? $session->notes."\n---\n" : '').($validated['notes'] ?? '')),
+            ]);
+        });
 
         return redirect()->route('pos.sessions')->with('success', 'Sesi kasir ditutup.');
     }
@@ -256,16 +256,21 @@ class PosController extends Controller
             'idempotency_key' => 'nullable|string|max:64',
         ]);
 
-        // Double-submit guard: same key already checked out → show that receipt.
+        $session = PosSession::findOrFail($validated['session_id']);
+
+        // Double-submit guard — MUST be scoped to the session branch, or a
+        // colliding key from another branch would replay the wrong receipt.
         if (! empty($validated['idempotency_key'])) {
-            $existing = Invoice::where('idempotency_key', $validated['idempotency_key'])->first();
+            $existing = Invoice::withoutBranchScope()
+                ->where('branch_id', $session->branch_id)
+                ->where('idempotency_key', $validated['idempotency_key'])
+                ->first();
             if ($existing) {
                 return redirect()->route('pos.receipt', $existing)
                     ->with('info', 'Transaksi ini sudah pernah diproses.');
             }
         }
 
-        $session = PosSession::findOrFail($validated['session_id']);
         if ($session->status !== 'open' || $session->user_id !== auth()->id()) {
             return back()->with('error', 'Sesi tidak valid.');
         }
@@ -390,6 +395,8 @@ class PosController extends Controller
      */
     public function recall(HeldPosTransaction $held): JsonResponse
     {
+        abort_unless($held->user_id === auth()->id(), 403, 'Bukan transaksi tahan Anda.');
+
         return response()->json([
             'ok' => true,
             'held' => [

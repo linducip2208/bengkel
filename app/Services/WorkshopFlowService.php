@@ -736,7 +736,10 @@ class WorkshopFlowService
 
             if ($value === ServiceWorkQcCheck::RESULT_PASSED) {
                 $locked->forceFill(['status' => ServiceWorkPackage::STATUS_QC_PASSED])->save();
-                $task?->forceFill(['status' => ServiceWorkTask::STATUS_QC_PASSED])->save();
+                // A package owns at most one task (HasOne), but update all rows
+                // defensively so a legacy duplicate can never stay open.
+                ServiceWorkTask::where('service_work_package_id', $locked->id)
+                    ->update(['status' => ServiceWorkTask::STATUS_QC_PASSED]);
 
                 $service = Service::query()->whereKey($locked->service_id)->lockForUpdate()->first();
                 if ($service && $service->workPackages()->whereIn('status', [
@@ -770,10 +773,9 @@ class WorkshopFlowService
                 }
 
                 $locked->forceFill(['status' => ServiceWorkPackage::STATUS_QC_FAILED])->save();
-                if ($task !== null) {
-                    // Reopen for rework — the timer may start again.
-                    $task->forceFill(['status' => ServiceWorkTask::STATUS_READY, 'completed_at' => null])->save();
-                }
+                // Reopen every task of the package for rework — timer may start again.
+                ServiceWorkTask::where('service_work_package_id', $locked->id)
+                    ->update(['status' => ServiceWorkTask::STATUS_READY, 'completed_at' => null]);
 
                 ActivityLog::record('qc.failed', $check, "QC gagal: {$locked->title} — {$notes}", [
                     'work_package_id' => $locked->id,

@@ -337,7 +337,7 @@ class InvoiceController extends Controller
         $dpAmount = max(0, (float) ($invoice->dp_amount ?? 0));
         $remaining = max((float) $invoice->grand_total - (float) $invoice->paid_amount - $dpAmount, 0);
         $lines = [
-            "Halo " . ($invoice->customer?->name ?? 'Pelanggan') . ", berikut invoice Anda:",
+            'Halo '.($invoice->customer->name ?? 'Pelanggan').', berikut invoice Anda:',
             "*{$invoice->invoice_number}*",
             'Total: Rp '.number_format($invoice->grand_total, 0, ',', '.'),
         ];

@@ -83,11 +83,11 @@ class PseoCommercialTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk()
-            ->assertSee('Kelola bengkel dengan sistem yang siap dikembangkan.')
+            ->assertSee('Kelola Bengkel Lebih Profesional')
             ->assertSee('Rp 7.000.000')
-            ->assertSee('Konsultasi via WhatsApp')
-            ->assertSee('Laravel')
-            ->assertSee('MySQL');
+            ->assertSee('Bengkel Paten')
+            ->assertSee('wa.me', false)
+            ->assertSee('Multi-Cabang');
         $response->assertDontSee('Rp 6.000.000')->assertDontSee('6281234567890');
     }
 }

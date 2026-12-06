@@ -111,6 +111,8 @@ class GatePassController extends Controller
 
     public function destroy(GatePass $gatePass)
     {
+        abort_if($gatePass->status === 'out', 409, 'Gate pass yang sudah keluar tidak dapat dihapus.');
+
         $gatePass->delete();
 
         return redirect()->route('gate-passes.index')->with('success', 'Gate pass deleted');

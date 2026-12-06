@@ -79,8 +79,17 @@ class CustomerPortalController extends Controller
 
     public function changePassword(Request $request)
     {
-        $validated = $request->validate(['new_password' => 'required|string|min:8']);
         $customer = $this->currentCustomer();
+        $rules = ['new_password' => 'required|string|min:8|different:current_password'];
+        // If a portal password already exists, require proof of the old one.
+        // First-time setup (portal_password null, default 6-digit login) is exempt.
+        if (! empty($customer->portal_password)) {
+            $rules['current_password'] = 'required|string';
+        }
+        $validated = $request->validate($rules);
+        if (! empty($customer->portal_password) && ! Hash::check($validated['current_password'], $customer->portal_password)) {
+            return back()->withErrors(['current_password' => 'Password lama salah.']);
+        }
         $customer->update(['portal_password' => Hash::make($validated['new_password'])]);
 
         return back()->with('success', 'Password berhasil diubah.');

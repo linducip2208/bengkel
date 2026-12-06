@@ -156,12 +156,12 @@ Route::post('/booking', [BookingController::class, 'publicStore'])->name('public
 // Customer Portal (separate auth via session)
 Route::get('/customer/login', [CustomerPortalController::class, 'loginForm'])->name('customer.login');
 Route::post('/customer/login', [CustomerPortalController::class, 'login'])->name('customer.login.submit')->middleware('throttle:10,1');
-Route::get('/customer/dashboard', [CustomerPortalController::class, 'dashboard'])->name('customer.dashboard');
-Route::get('/customer/invoice/{id}', [CustomerPortalController::class, 'invoiceDetail'])->name('customer.invoice');
-Route::get('/customer/service/{id}', [CustomerPortalController::class, 'serviceDetail'])->name('customer.service');
-Route::post('/customer/invoice/{id}/upload-payment', [CustomerPortalController::class, 'uploadPayment'])->name('customer.upload-payment');
-Route::post('/customer/change-password', [CustomerPortalController::class, 'changePassword'])->name('customer.change-password');
-Route::post('/customer/logout', [CustomerPortalController::class, 'logout'])->name('customer.logout');
+Route::get('/customer/dashboard', [CustomerPortalController::class, 'dashboard'])->name('customer.dashboard')->middleware('throttle:60,1');
+Route::get('/customer/invoice/{id}', [CustomerPortalController::class, 'invoiceDetail'])->name('customer.invoice')->middleware('throttle:60,1');
+Route::get('/customer/service/{id}', [CustomerPortalController::class, 'serviceDetail'])->name('customer.service')->middleware('throttle:60,1');
+Route::post('/customer/invoice/{id}/upload-payment', [CustomerPortalController::class, 'uploadPayment'])->name('customer.upload-payment')->middleware('throttle:10,1');
+Route::post('/customer/change-password', [CustomerPortalController::class, 'changePassword'])->name('customer.change-password')->middleware('throttle:10,1');
+Route::post('/customer/logout', [CustomerPortalController::class, 'logout'])->name('customer.logout')->middleware('throttle:60,1');
 
 // Public SEO pages
 Route::get('/best/{category}', [ProgrammaticSeoController::class, 'bestService'])->name('seo.best');

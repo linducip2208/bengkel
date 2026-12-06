@@ -3,14 +3,19 @@
 namespace App\Services;
 
 use App\Models\Income;
+use Illuminate\Support\Facades\DB;
 
 class IncomeService extends BaseService
 {
     public function create(array $data): Income
     {
-        $data['created_by'] = auth()->id() ?? 1;
+        return DB::transaction(function () use ($data) {
+            $data['created_by'] = auth()->id() ?? 1;
+            $income = Income::create($data);
+            app(AutoJournalService::class)->journalIncome($income);
 
-        return Income::create($data);
+            return $income;
+        });
     }
 
     public function update(Income $income, array $data): Income
