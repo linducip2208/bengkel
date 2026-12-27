@@ -149,7 +149,7 @@ Run `php artisan route:list` for the complete route inventory.
 
 ## Technology / Teknologi / التقنية
 
-- Laravel 12, PHP 8.3+
+- Laravel 13, PHP 8.3+
 - MySQL 8 for production; SQLite supported for tests
 - Blade, Bootstrap-based responsive custom UI, Vite
 - Laravel Sanctum API authentication
