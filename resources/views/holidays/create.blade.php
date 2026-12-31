@@ -10,15 +10,15 @@
         @csrf
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label">Cabang</label>
-                <select name="branch_id" class="form-select @error('branch_id') is-invalid @enderror">
-                    <option value="">Semua Cabang</option>
+                <label class="form-label">Cabang @unless($canSetGlobalHoliday)<span class="text-danger">*</span>@endunless</label>
+                <select name="branch_id" class="form-select @error('branch_id') is-invalid @enderror" @unless($canSetGlobalHoliday) required @endunless>
+                    @if($canSetGlobalHoliday)<option value="">Semua Cabang</option>@else<option value="">Pilih cabang</option>@endif
                     @foreach($branches as $b)
                         <option value="{{ $b->id }}" {{ old('branch_id', $selectedBranchId) == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
                     @endforeach
                 </select>
                 @error('branch_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                <small class="text-muted">Kosongkan kalau libur berlaku semua cabang.</small>
+                @if($canSetGlobalHoliday)<small class="text-muted">Kosongkan kalau libur berlaku semua cabang.</small>@endif
             </div>
             <div class="col-md-6">
                 <label class="form-label">Tanggal <span class="text-danger">*</span></label>

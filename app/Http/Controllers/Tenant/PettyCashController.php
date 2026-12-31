@@ -11,15 +11,21 @@ class PettyCashController extends Controller
 {
     public function index(Request $request)
     {
+        $validated = $request->validate([
+            'type' => 'nullable|in:in,out,replenish',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
+        ]);
+
         $query = PettyCash::with('creator');
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
+        if (! empty($validated['type'])) {
+            $query->where('type', $validated['type']);
         }
-        if ($request->filled('date_from')) {
-            $query->whereDate('date', '>=', $request->date_from);
+        if (! empty($validated['date_from'])) {
+            $query->whereDate('date', '>=', $validated['date_from']);
         }
-        if ($request->filled('date_to')) {
-            $query->whereDate('date', '<=', $request->date_to);
+        if (! empty($validated['date_to'])) {
+            $query->whereDate('date', '<=', $validated['date_to']);
         }
         $rows = $query->latest('date')->paginate(30)->withQueryString();
 
@@ -35,9 +41,9 @@ class PettyCashController extends Controller
         $validated = $request->validate([
             'date' => 'required|date',
             'type' => 'required|in:in,out,replenish',
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:9999999999999.99'],
             'description' => 'required|string|max:255',
-            'reference' => 'nullable|string|max:100',
+            'reference' => 'nullable|string|max:50',
         ]);
         $validated['created_by'] = auth()->id();
         $tx = PettyCash::create($validated);

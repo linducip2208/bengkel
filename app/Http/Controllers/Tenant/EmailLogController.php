@@ -10,14 +10,19 @@ class EmailLogController extends Controller
 {
     public function index(Request $request)
     {
+        $validated = $request->validate([
+            'status' => 'nullable|in:sent,failed',
+            'search' => 'nullable|string|max:255',
+        ]);
+
         $query = EmailLog::query();
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
+        if (! empty($validated['status'])) {
+            $query->where('status', $validated['status']);
         }
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('to', 'like', "%{$request->search}%")
-                    ->orWhere('subject', 'like', "%{$request->search}%");
+        if (! empty($validated['search'])) {
+            $query->where(function ($q) use ($validated) {
+                $q->where('to', 'like', '%'.$validated['search'].'%')
+                    ->orWhere('subject', 'like', '%'.$validated['search'].'%');
             });
         }
         $logs = $query->latest()->paginate(30)->withQueryString();

@@ -105,6 +105,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 $status = 500;
             }
 
+            if ($status === 410) {
+                return response()->view('errors.410', [], $status);
+            }
+
             return response()->view('errors.generic', [
                 'status' => $status,
                 'message' => match ($status) {

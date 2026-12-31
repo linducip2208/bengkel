@@ -8,19 +8,28 @@ use App\Models\Attendance;
 use App\Models\Salary;
 use App\Models\ServiceTechnician;
 use App\Models\User;
+use App\Support\BranchUserVisibility;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class HrmController extends Controller
 {
+    public function __construct(protected BranchUserVisibility $branchUserVisibility) {}
+
     // === ATTENDANCE ===
     public function attendanceIndex(Request $request)
     {
-        $month = $request->month ?? now()->format('Y-m');
+        $validated = $request->validate([
+            'month' => 'nullable|date_format:Y-m',
+        ]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        $month = $validated['month'] ?? now()->format('Y-m');
         [$year, $monthNum] = explode('-', $month);
 
-        $users = User::orderBy('name')->get();
+        $users = $this->branchUserVisibility->users($actor)->orderBy('name')->get();
         $attendances = Attendance::whereYear('date', $year)->whereMonth('date', $monthNum)
             ->get()->groupBy('user_id');
 
@@ -29,21 +38,25 @@ class HrmController extends Controller
 
     public function clockIn(Request $request)
     {
-        $today = today();
+        $validated = $request->validate([
+            'location' => 'nullable|string|max:100',
+        ]);
+        $now = now();
+        $today = $now->copy()->startOfDay();
         $existing = Attendance::where('user_id', auth()->id())->where('date', $today)->first();
         if ($existing && $existing->clock_in) {
             return back()->with('error', 'Sudah clock-in hari ini.');
         }
 
-        $clockIn = now()->format('H:i:s');
-        $isLate = now()->hour >= 9; // > jam 9 = late
+        $clockIn = $now->format('H:i:s');
+        $isLate = $now->hour >= 9; // Mulai pukul 09.00 dihitung terlambat.
 
         Attendance::updateOrCreate(
             ['user_id' => auth()->id(), 'date' => $today],
             [
                 'branch_id' => session('current_branch_id'),
-                'clock_in' => $clockIn,
-                'clock_in_location' => $request->input('location'),
+                'clock_in' => $now,
+                'clock_in_location' => $validated['location'] ?? null,
                 'status' => $isLate ? 'late' : 'present',
             ]
         );
@@ -54,7 +67,11 @@ class HrmController extends Controller
 
     public function clockOut(Request $request)
     {
-        $today = today();
+        $validated = $request->validate([
+            'location' => 'nullable|string|max:100',
+        ]);
+        $now = now();
+        $today = $now->copy()->startOfDay();
         $att = Attendance::where('user_id', auth()->id())->where('date', $today)->first();
         if (! $att || ! $att->clock_in) {
             return back()->with('error', 'Belum clock-in.');
@@ -63,8 +80,8 @@ class HrmController extends Controller
             return back()->with('error', 'Sudah clock-out.');
         }
 
-        $att->update(['clock_out' => now()->format('H:i:s'), 'clock_out_location' => $request->input('location')]);
-        ActivityLog::record('attendance.clock_out', null, auth()->user()->name.' clock-out');
+        $att->update(['clock_out' => $now, 'clock_out_location' => $validated['location'] ?? null]);
+        ActivityLog::record('attendance.clock_out', null, auth()->user()->name.' clock-out jam '.$now->format('H:i:s'));
 
         return back()->with('success', 'Clock-out tercatat.');
     }
@@ -72,11 +89,22 @@ class HrmController extends Controller
     // === SALARY ===
     public function salaryIndex(Request $request)
     {
-        $year = $request->year ?? now()->year;
-        $month = $request->month ?? now()->month;
+        $validated = $request->validate([
+            'year' => 'nullable|integer|between:2020,2100',
+            'month' => 'nullable|integer|between:1,12',
+        ]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
 
-        $salaries = Salary::with('user')->where('period_year', $year)->where('period_month', $month)->get();
-        $users = User::orderBy('name')->get();
+        $year = (int) ($validated['year'] ?? now()->year);
+        $month = (int) ($validated['month'] ?? now()->month);
+        $visibleUserIds = $this->branchUserVisibility->users($actor)->select('users.id');
+        $salaries = Salary::with('user')
+            ->whereIn('user_id', $visibleUserIds)
+            ->where('period_year', $year)
+            ->where('period_month', $month)
+            ->get();
+        $users = $this->branchUserVisibility->users($actor)->orderBy('name')->get();
 
         return view('hrm.salary', compact('salaries', 'users', 'year', 'month'));
     }
@@ -88,56 +116,134 @@ class HrmController extends Controller
             'period_month' => 'required|integer|between:1,12',
         ]);
 
-        $users = User::where('base_salary', '>', 0)->get();
-        DB::transaction(function () use ($users, $validated) {
-            foreach ($users as $u) {
-                $daysPresent = Attendance::where('user_id', $u->id)
-                    ->whereYear('date', $validated['period_year'])
-                    ->whereMonth('date', $validated['period_month'])
-                    ->whereIn('status', ['present', 'late'])->count();
-                $daysAbsent = Attendance::where('user_id', $u->id)
-                    ->whereYear('date', $validated['period_year'])
-                    ->whereMonth('date', $validated['period_month'])
-                    ->where('status', 'absent')->count();
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
 
-                $commission = ServiceTechnician::where('user_id', $u->id)
-                    ->whereHas('service', fn ($q) => $q->whereYear('service_date', $validated['period_year'])->whereMonth('service_date', $validated['period_month']))
-                    ->sum('commission_amt') ?? 0;
+        $users = $this->branchUserVisibility->users($actor)
+            ->where('base_salary', '>', 0)
+            ->get();
+        $userIds = $users->modelKeys();
+        $attendanceByUser = Attendance::query()
+            ->whereIn('user_id', $userIds)
+            ->whereYear('date', $validated['period_year'])
+            ->whereMonth('date', $validated['period_month'])
+            ->select('user_id')
+            ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS days_present', ['present', 'late'])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS days_absent', ['absent'])
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+        $commissionByUser = ServiceTechnician::query()
+            ->whereIn('user_id', $userIds)
+            ->whereHas('service', fn ($query) => $query
+                ->whereYear('service_date', $validated['period_year'])
+                ->whereMonth('service_date', $validated['period_month']))
+            ->select('user_id')
+            ->selectRaw('SUM(commission_amt) AS commission_total')
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+        $generatedCount = 0;
+        $skippedPaidCount = 0;
+
+        DB::transaction(function () use (
+            $users,
+            $validated,
+            $attendanceByUser,
+            $commissionByUser,
+            &$generatedCount,
+            &$skippedPaidCount,
+        ) {
+            $salariesByUser = Salary::query()
+                ->whereIn('user_id', $users->modelKeys())
+                ->where('period_year', $validated['period_year'])
+                ->where('period_month', $validated['period_month'])
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('user_id');
+
+            foreach ($users as $u) {
+                $attendance = $attendanceByUser->get($u->id);
+                $daysPresent = (int) data_get($attendance, 'days_present', 0);
+                $daysAbsent = (int) data_get($attendance, 'days_absent', 0);
+                $commission = (float) data_get($commissionByUser->get($u->id), 'commission_total', 0);
 
                 $base = (float) $u->base_salary;
                 $net = $base + $commission;
 
-                Salary::updateOrCreate(
-                    ['user_id' => $u->id, 'period_year' => $validated['period_year'], 'period_month' => $validated['period_month']],
-                    [
-                        'base_salary' => $base,
-                        'commission_total' => $commission,
-                        'allowance' => 0,
-                        'deduction' => 0,
-                        'net_salary' => $net,
-                        'days_present' => $daysPresent,
-                        'days_absent' => $daysAbsent,
-                        'status' => 'draft',
-                    ]
-                );
+                $salary = $salariesByUser->get($u->id);
+
+                if ($salary?->status === 'paid') {
+                    $skippedPaidCount++;
+
+                    continue;
+                }
+
+                $values = [
+                    'base_salary' => $base,
+                    'commission_total' => $commission,
+                    'allowance' => 0,
+                    'deduction' => 0,
+                    'net_salary' => $net,
+                    'days_present' => $daysPresent,
+                    'days_absent' => $daysAbsent,
+                    'status' => 'draft',
+                ];
+
+                if ($salary) {
+                    $salary->update($values);
+                } else {
+                    Salary::create($values + [
+                        'user_id' => $u->id,
+                        'period_year' => $validated['period_year'],
+                        'period_month' => $validated['period_month'],
+                    ]);
+                }
+
+                $generatedCount++;
             }
         });
 
         ActivityLog::record('salary.generate', null, "Generate gaji periode {$validated['period_month']}/{$validated['period_year']}");
 
-        return back()->with('success', "Gaji generated untuk {$users->count()} karyawan.");
+        return back()->with('success', "Gaji diproses untuk {$generatedCount} karyawan; {$skippedPaidCount} slip yang sudah dibayar dilewati.");
     }
 
-    public function salaryMarkPaid(Salary $salary)
+    public function salaryMarkPaid(Request $request, Salary $salary)
     {
-        $salary->update(['status' => 'paid', 'paid_at' => now()]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        abort_unless($this->branchUserVisibility->users($actor)->whereKey($salary->user_id)->exists(), 404);
+
+        $paid = DB::transaction(function () use ($salary, $actor) {
+            $lockedSalary = Salary::query()->lockForUpdate()->findOrFail($salary->id);
+            abort_unless($this->branchUserVisibility->users($actor)->whereKey($lockedSalary->user_id)->exists(), 404);
+
+            if ($lockedSalary->status === 'paid') {
+                return false;
+            }
+
+            $lockedSalary->update(['status' => 'paid', 'paid_at' => now()]);
+
+            return true;
+        });
+
+        if (! $paid) {
+            return back()->with('error', 'Gaji ini sudah ditandai dibayar.');
+        }
+
+        $salary->refresh();
         ActivityLog::record('salary.paid', $salary, "Gaji dibayar untuk user {$salary->user->name}");
 
         return back()->with('success', 'Gaji ditandai sudah dibayar.');
     }
 
-    public function salarySlip(Salary $salary)
+    public function salarySlip(Request $request, Salary $salary)
     {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        abort_unless($this->branchUserVisibility->users($actor)->whereKey($salary->user_id)->exists(), 404);
+
         $salary->load('user');
         $pdf = Pdf::loadView('hrm.salary-slip', compact('salary'));
 

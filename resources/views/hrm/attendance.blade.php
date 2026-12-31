@@ -43,8 +43,8 @@
                     <td class="text-center">
                         @if($att)
                             @switch($att->status)
-                                @case('present')<i class="bi bi-check-circle-fill text-success" title="Hadir {{ $att->clock_in }}"></i>@break
-                                @case('late')<i class="bi bi-exclamation-circle-fill text-warning" title="Telat {{ $att->clock_in }}"></i>@break
+                                @case('present')<i class="bi bi-check-circle-fill text-success" title="Hadir {{ $att->clock_in?->format('H:i:s') }}"></i>@break
+                                @case('late')<i class="bi bi-exclamation-circle-fill text-warning" title="Telat {{ $att->clock_in?->format('H:i:s') }}"></i>@break
                                 @case('absent')<i class="bi bi-x-circle-fill text-danger"></i>@break
                                 @case('leave')<i class="bi bi-airplane text-info"></i>@break
                                 @case('sick')<i class="bi bi-heart-pulse text-secondary"></i>@break

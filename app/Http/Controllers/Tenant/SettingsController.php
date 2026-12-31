@@ -13,27 +13,51 @@ use Illuminate\View\View;
 
 class SettingsController extends Controller
 {
+    private const SENSITIVE_SETTING_KEYS = ['smtp_password', 'whatsapp_api_key', 'sms_api_key'];
+
     public function __construct(protected SettingsService $service) {}
 
     public function index(): View
     {
         $settings = Setting::all()->pluck('value', 'key')->toArray();
+        $hasSmtpPassword = ! empty($settings['smtp_password']);
+        $hasWhatsappApiKey = ! empty($settings['whatsapp_api_key']);
+        unset($settings['smtp_password'], $settings['whatsapp_api_key'], $settings['sms_api_key']);
+
         $emailSettings = $settings;
         $invoiceSettings = $settings;
         $whatsappSettings = $settings;
         $notificationSettings = $settings;
 
-        return view('settings.index', compact('settings', 'emailSettings', 'invoiceSettings', 'whatsappSettings', 'notificationSettings'));
+        return view('settings.index', compact(
+            'settings',
+            'emailSettings',
+            'invoiceSettings',
+            'whatsappSettings',
+            'notificationSettings',
+            'hasSmtpPassword',
+            'hasWhatsappApiKey',
+        ));
     }
 
     public function update(Request $request): RedirectResponse
     {
         $data = $request->except(['_token', '_method']);
 
+        $rules = [
+            'settings' => 'sometimes|array',
+            'settings.*' => 'nullable|string|max:5000',
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ];
+        foreach (array_diff_key($data, array_flip(['settings', 'logo'])) as $key => $value) {
+            $rules[$key] = 'nullable|string|max:5000';
+        }
+        $request->validate($rules);
+
         // Handle nested settings[xxx] array
         if (isset($data['settings']) && is_array($data['settings'])) {
             foreach ($data['settings'] as $key => $value) {
-                $this->service->set($key, $value);
+                $this->storeSetting((string) $key, $value);
             }
             unset($data['settings']);
         }
@@ -41,13 +65,14 @@ class SettingsController extends Controller
         // Handle logo upload
         if ($request->hasFile('logo')) {
             $path = $request->file('logo')->store('settings', 'public');
-            $this->service->set('company_logo', $path);
+            $this->storeSetting('company_logo', $path);
         }
+        unset($data['logo']);
 
         // Handle remaining flat fields
         foreach ($data as $key => $value) {
             if (! in_array($key, ['_token', '_method'])) {
-                $this->service->set($key, $value);
+                $this->storeSetting((string) $key, $value);
             }
         }
 
@@ -83,9 +108,18 @@ class SettingsController extends Controller
 
     public function backupDownload(Request $request)
     {
-        $file = storage_path('app/backups/'.basename($request->file));
+        $validated = $request->validate([
+            'file' => ['required', 'string', 'regex:/\Abackup-\d{8}-\d{6}(?:-[A-Za-z0-9]{8})?\.sql\z/'],
+        ]);
+        $directory = realpath(storage_path('app/backups'));
+        $requestedPath = $directory ? $directory.DIRECTORY_SEPARATOR.$validated['file'] : null;
+        $path = $requestedPath && ! is_link($requestedPath) ? realpath($requestedPath) : false;
 
-        return file_exists($file) ? response()->download($file) : back()->with('error', 'File tidak ditemukan.');
+        if (! $directory || ! $path || ! is_file($path) || dirname($path) !== $directory) {
+            return back()->with('error', 'File tidak ditemukan.');
+        }
+
+        return response()->download($path);
     }
 
     public function cacheClear()
@@ -100,5 +134,17 @@ class SettingsController extends Controller
         Artisan::call('optimize');
 
         return back()->with('success', 'Optimized.');
+    }
+
+    private function storeSetting(string $key, mixed $value): void
+    {
+        if (
+            in_array($key, self::SENSITIVE_SETTING_KEYS, true)
+            && ($value === null || (is_string($value) && trim($value) === ''))
+        ) {
+            return;
+        }
+
+        $this->service->set($key, $value);
     }
 }

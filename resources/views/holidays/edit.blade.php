@@ -10,9 +10,9 @@
         @csrf @method('PUT')
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label">Cabang</label>
-                <select name="branch_id" class="form-select @error('branch_id') is-invalid @enderror">
-                    <option value="">Semua Cabang</option>
+                <label class="form-label">Cabang @unless($canSetGlobalHoliday)<span class="text-danger">*</span>@endunless</label>
+                <select name="branch_id" class="form-select @error('branch_id') is-invalid @enderror" @unless($canSetGlobalHoliday) required @endunless>
+                    @if($canSetGlobalHoliday)<option value="">Semua Cabang</option>@else<option value="">Pilih cabang</option>@endif
                     @foreach($branches as $b)
                         <option value="{{ $b->id }}" {{ old('branch_id', $holiday->branch_id) == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
                     @endforeach

@@ -106,7 +106,9 @@ class PaymentGatewayController extends Controller
 
             return response()->json(['status' => 'ok', 'payment_status' => $link->status]);
         } catch (\Throwable $e) {
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 400);
+            report($e);
+
+            return response()->json(['status' => 'error', 'message' => 'Callback tidak valid.'], 400);
         }
     }
 

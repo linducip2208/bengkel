@@ -1,16 +1,17 @@
-# FINAL-REPORT (interim — continuous execution berjalan)
+# FINAL-REPORT (continuous execution update 28-Dec-2026)
 
 ## PROJECT STATUS
 - Repository: https://github.com/linducip2208/bengkel
-- Branch: main (base e2dc86f + working-tree fixes batch-1, belum commit)
-- Commit: e2dc86f (HEAD saat audit)
-- Laravel: 13.35.0 | PHP: 8.3.30 | DB: mysql prod / sqlite test
+- Branch: main (HEAD 99d4191 + perubahan working tree, belum commit)
+- Commit: 99d4191 (HEAD saat update ini)
+- Laravel: 13.35.0 | PHP: 8.3.30 | DB: MySQL prod / SQLite + isolated MySQL 8.4 test
 - Total fitur ditemukan: ~95 item (lihat FEATURE-INVENTORY)
 - Implemented: ~70 | Partially: ~15 | Not implemented: ~10 (tutup buku, AP payment/aging, PPN terpisah, multi-currency, dsb.)
 - Fitur 100/100: 0 (tidak ada klaim 100 — syarat bukti penuh belum terpenuhi)
 - Fitur belum 100/100: semua yang implemented (skor 62–92, lihat FEATURE-SCORING)
 
 ## FEATURE SCORECARD RINGKAS
+Skor berikut adalah baseline audit sebelumnya dan belum dihitung ulang setelah perubahan 28-Dec-2026.
 | Modul | Awal | Akhir |
 |---|---:|---:|
 | Workshop (booking→release) | 82–86 | 82–88 |
@@ -24,25 +25,26 @@
 | Portal | 78 | 84 |
 | Security | 88 | 89 |
 
-## TEST RESULTS (interim)
+## TEST RESULTS (28-Dec-2026)
 | Test | Result | Evidence |
 |---|---|---|
-| Pint | PASSED | vendor/bin/pint --test |
-| PHPStan L5 | PASSED 0 errors | vendor/bin/phpstan analyse |
-| FinalizationFixesTest | 4/4 PASSED | php artisan test --filter |
-| Full suite sqlite | RUNNING | storage/logs/full-suite-dec06.txt |
-| MySQL integration | NOT RUN | wajib sebelum final |
-| Frontend build | NOT RUN | wajib sebelum final |
-| API regression | NOT RUN ulang | wajib sebelum final |
-| Workshop/Inventory/Accounting E2E | PARTIAL (existing tests hijau historis) | re-run via full suite |
+| Pint | PASSED | `vendor/bin/pint --test` |
+| PHPStan L5 | PASSED, 0 errors | `vendor/bin/phpstan analyse` |
+| Full suite SQLite | PASSED: 560 tests, 559 passed, 1 skipped, 0 failed; 2,463 assertions | `php artisan test` |
+| Full suite isolated MySQL 8.4.9 | PASSED: 560/560; 2,465 assertions after fresh migration + seed | temporary local `bengkel_test`, loopback only |
+| API/workshop/inventory/accounting regression | PASSED as included in full suite | `php artisan test` |
+| Blade compilation | PASSED | `php artisan view:cache` |
+| Frontend build | PASSED (Vite 8.4.6) | `npm run build` |
+| Dependency audit | PASSED, 0 advisories/vulnerabilities | `composer audit`; `npm audit` |
+| MySQL integration for current changes | PASSED locally | MySQL 8.4.9 isolated `migrate:fresh --seed --force` + full suite, 560/560; staging still pending |
+| Browser/device QA, hardware print, backup restore | NOT RUN | Release/staging work; not performed locally |
+| `git diff --check` | PASSED | working-tree diff |
 
-## BUG FIX SUMMARY
-- Ditemukan (audit 4 agen): ~15 gap/bug (COGS double, income tanpa jurnal, gate destroy, portal lemah, warehouse dual-ledger, AP kosong, dsb.).
-- Diperbaiki batch-1: 6 (laporan, QC bulk, gate guard, income journal, portal throttle+pwd, Pint/PHPStan).
-- Regression: FinalizationFixesTest 4/4; full suite menunggu.
-- Risiko tersisa: warehouse dual-ledger, AP payment, period lock, kas/bank vs jurnal, arus-kas PSAK, notifikasi sinkron.
+## CHANGE SUMMARY (working tree)
+- Perubahan batch operasional/HRM/security 28-Dec mencakup validasi dan isolasi cabang, role/user management, payroll/cuti/komisi, petty-cash replenishment, fasilitas bengkel, settings/backup, email logs, dan HMAC fail-closed callback; rinciannya ada di `BUG-AND-FIX-LOG.md`.
+- Regression penuh: SQLite 560 tests (559 passed, 1 skipped) dan isolated MySQL 560/560; tidak ada kegagalan.
+- Risiko produk tetap: warehouse dual-ledger, AP payment/aging, period lock, kas/bank vs jurnal, arus-kas PSAK, dan notifikasi sinkron.
 
 ## FINAL VERDICT
-**CONDITIONALLY READY** (naik dari DEVELOPMENT IN PROGRESS, 07-Dec-2026).
-Alasan: seluruh quality gate otomatis hijau — Pint, PHPStan 0 errors, sqlite 507/507*, MySQL 509/509 (2096 assertions), migrate:fresh+seed MySQL, frontend build, API regression dalam suite. Syarat rilis: terima 4 batasan terdokumentasi sebagai roadmap (tutup buku/period lock, pelunasan & aging AP, unifikasi warehouse dual-ledger, arus-kas PSAK) + smoke test produksi pasca-deploy (lihat DEPLOYMENT-CHECKLIST).
-*Run sqlite 06-Dec: 506 passed + 1 skipped; 1 gagal PseoCommercialTest (ekspektasi copy lama) diperbaiki 07-Dec → hijau.
+**CONDITIONALLY READY FOR REVIEW — BUKAN PERSETUJUAN RILIS.**
+Quality gate lokal terbaru hijau (SQLite, isolated MySQL 8.4.9, Pint, PHPStan, Blade, frontend). Sebelum go-live, verifikasi migrasi non-destruktif di staging MySQL, lakukan browser/hardware smoke test dan backup-restore drill, serta dapatkan persetujuan owner atas batasan bisnis yang tercatat di `DEPLOYMENT-CHECKLIST.md`.

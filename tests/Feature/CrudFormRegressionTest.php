@@ -138,6 +138,122 @@ class CrudFormRegressionTest extends TestCase
         $this->assertNull($user->email_verified_at);
     }
 
+    public function test_payroll_permission_is_required_to_set_a_users_base_salary(): void
+    {
+        Role::findOrCreate('kasir', 'web');
+        $manager = $this->actingAsRole('payroll_user_manager', [
+            'user.create',
+            'user.edit',
+            'user.view',
+            'commission.mark_paid',
+        ]);
+
+        $this->post(route('users.store'), [
+            'name' => 'Mekanik Payroll',
+            'email' => 'mekanik.payroll@bengkel.test',
+            'password' => 'secret123',
+            'role' => 'kasir',
+            'branch_ids' => [$manager->branches()->value('branches.id')],
+            'base_salary' => 425000,
+        ])->assertRedirect();
+
+        $user = User::where('email', 'mekanik.payroll@bengkel.test')->firstOrFail();
+        $this->assertSame('425000.00', $user->base_salary);
+
+        $this->put(route('users.update', $user), [
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => 'kasir',
+            'base_salary' => 475000,
+        ])->assertRedirect();
+
+        $this->assertSame('475000.00', $user->fresh()->base_salary);
+
+        $this->get(route('users.index'))
+            ->assertOk()
+            ->assertSee('Gaji Pokok Bulanan (Rp)');
+    }
+
+    public function test_user_without_payroll_permission_cannot_change_existing_base_salary(): void
+    {
+        Role::findOrCreate('kasir', 'web');
+        $user = User::factory()->create([
+            'is_active' => true,
+            'base_salary' => 400000,
+        ]);
+        $user->assignRole(Role::findOrCreate('kasir', 'web'));
+        $manager = $this->actingAsRole('ordinary_user_manager', ['user.edit']);
+        $user->branches()->sync($manager->branches()->pluck('branches.id')->all());
+
+        $this->put(route('users.update', $user), [
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => 'kasir',
+            'base_salary' => 99999999,
+        ])->assertRedirect();
+
+        $this->assertSame('400000.00', $user->fresh()->base_salary);
+    }
+
+    public function test_restricted_user_manager_cannot_assign_another_branch_or_system_role(): void
+    {
+        Role::findOrCreate('kasir', 'web');
+        Role::findOrCreate('super_admin', 'web');
+        $manager = $this->actingAsRole('limited_user_manager', ['user.create', 'user.edit']);
+        $otherBranch = Branch::create([
+            'name' => 'Cabang Tidak Terjangkau',
+            'code' => 'OUT'.uniqid(),
+            'is_active' => true,
+        ]);
+        $payload = [
+            'name' => 'User Cabang Terbatas',
+            'email' => 'terbatas@bengkel.test',
+            'password' => 'secret123',
+            'branch_ids' => [$otherBranch->id],
+        ];
+
+        $this->post(route('users.store'), $payload + ['role' => 'kasir'])
+            ->assertSessionHasErrors('branch_ids.0');
+
+        $this->post(route('users.store'), $payload + [
+            'role' => 'super_admin',
+            'branch_ids' => [$manager->branches()->value('branches.id')],
+        ])->assertSessionHasErrors('role');
+
+        $this->assertDatabaseMissing('users', ['email' => 'terbatas@bengkel.test']);
+    }
+
+    public function test_restricted_user_manager_cannot_view_or_edit_users_from_other_branches(): void
+    {
+        Role::findOrCreate('kasir', 'web');
+        $otherBranch = Branch::create([
+            'name' => 'Cabang User Tertutup',
+            'code' => 'HID'.uniqid(),
+            'is_active' => true,
+        ]);
+        $target = User::factory()->create([
+            'name' => 'Rahasia Cabang Lain',
+            'email' => 'rahasia.cabang@bengkel.test',
+            'is_active' => true,
+        ]);
+        $target->assignRole('kasir');
+        $target->branches()->sync([$otherBranch->id]);
+        $this->actingAsRole('limited_user_viewer', ['user.view', 'user.edit']);
+
+        $this->get(route('users.index'))
+            ->assertOk()
+            ->assertDontSee('Rahasia Cabang Lain')
+            ->assertDontSee('rahasia.cabang@bengkel.test');
+
+        $this->put(route('users.update', $target), [
+            'name' => 'Diubah dari Cabang Lain',
+            'email' => $target->email,
+            'role' => 'kasir',
+        ])->assertNotFound();
+
+        $this->assertSame('Rahasia Cabang Lain', $target->fresh()->name);
+    }
+
     public function test_customer_store_ignores_privileged_fields(): void
     {
         $this->actingAsRole('custom_cs2', ['customer.create', 'customer.view']);

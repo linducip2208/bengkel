@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasBranchScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable(['name', 'branch_id', 'status', 'current_service_id'])]
 class Washbay extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasBranchScope, HasFactory, SoftDeletes;
 
     protected function casts(): array
     {

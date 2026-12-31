@@ -161,13 +161,16 @@ class PaymentGatewayService
      */
     public function handleCallback(string $token, array $payload, array $headers = [], ?string $rawBody = null): PaymentLink
     {
-        return DB::transaction(function () use ($token, $payload, $headers, $rawBody) {
+        $result = DB::transaction(function () use ($token, $payload, $headers, $rawBody) {
             $link = PaymentLink::query()->where('token', $token)->lockForUpdate()->firstOrFail();
             $link->loadMissing(['gateway', 'invoice']);
 
             if ($link->expires_at !== null && Carbon::parse($link->expires_at)->isPast() && $link->status !== 'paid') {
                 $link->update(['status' => 'expired']);
-                throw new \RuntimeException('Payment link sudah kedaluwarsa.');
+
+                // Return from the transaction so the expired status commits;
+                // throw only after the transaction has successfully closed.
+                return false;
             }
 
             $this->verifyCallback($link, $payload, $headers, $rawBody);
@@ -189,9 +192,15 @@ class PaymentGatewayService
                 default => 'pending',
             };
 
+            // A late non-paid event must not downgrade a payment already
+            // reconciled into the invoice ledger.
+            if ($link->status === 'paid' && $newStatus !== 'paid') {
+                return $link;
+            }
+
             $link->update([
                 'status' => $newStatus,
-                'paid_at' => $newStatus === 'paid' ? now() : $link->paid_at,
+                'paid_at' => $newStatus === 'paid' ? ($link->paid_at ?? now()) : $link->paid_at,
                 'gateway_response' => array_merge($link->gateway_response ?? [], ['callback' => $payload]),
             ]);
 
@@ -223,8 +232,14 @@ class PaymentGatewayService
                 ]);
             }
 
-            return $link->fresh();
+            return $link->fresh() ?? $link;
         });
+
+        if ($result === false) {
+            throw new \RuntimeException('Payment link sudah kedaluwarsa.');
+        }
+
+        return $result;
     }
 
     private function verifyCallback(PaymentLink $link, array $payload, array $headers, ?string $rawBody): void

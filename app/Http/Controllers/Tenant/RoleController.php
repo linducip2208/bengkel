@@ -7,8 +7,10 @@ use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -17,36 +19,66 @@ class RoleController extends Controller
     // ===== USER MANAGEMENT =====
     public function userIndex(Request $request)
     {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        $roles = $this->assignableRoles($actor);
+        $assignableRoleNames = $roles->pluck('name')->all();
         $query = User::with('roles', 'branches');
+        if (! $actor->hasRole('super_admin', 'web')) {
+            $query->whereHas('roles', fn ($roleQuery) => $roleQuery->whereIn('roles.name', $assignableRoleNames));
+        }
+        if (! $actor->hasUnrestrictedBranchAccess()) {
+            $branchIds = $actor->branchAccess()->branchIds;
+            $query->whereHas('branches', fn ($branchQuery) => $branchQuery->whereIn('branches.id', $branchIds))
+                ->whereDoesntHave('branches', fn ($branchQuery) => $branchQuery->whereNotIn('branches.id', $branchIds));
+        }
         if ($request->filled('search')) {
             $query->where(fn ($q) => $q->where('name', 'like', "%{$request->search}%")->orWhere('email', 'like', "%{$request->search}%"));
         }
         $users = $query->latest()->paginate(20)->withQueryString();
-        $roles = Role::orderBy('name')->get();
-        $branches = Branch::orderBy('name')->get();
+        $branchQuery = Branch::where('is_active', true);
+        if (! $actor->hasUnrestrictedBranchAccess()) {
+            $branchQuery->whereIn('id', $actor->branchAccess()->branchIds);
+        }
+        $branches = $branchQuery->orderBy('name')->get();
+        $canManageSalary = $actor->hasWebPermission('commission.mark_paid');
 
-        return view('users.index', compact('users', 'roles', 'branches'));
+        return view('users.index', compact('users', 'roles', 'branches', 'canManageSalary'));
     }
 
     public function userStore(Request $request)
     {
 
         $this->authorize('users.manage');
-        $validated = $request->validate([
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        $assignableRoleNames = $this->assignableRoles($actor)->pluck('name')->all();
+        $canManageSalary = $actor->hasWebPermission('commission.mark_paid');
+        $rules = [
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', Rule::unique('users', 'email')],
             'password' => 'required|string|min:8',
-            'role' => 'required|exists:roles,name',
+            'role' => ['required', Rule::in($assignableRoleNames)],
             'is_active' => 'nullable|boolean',
             'branch_ids' => 'nullable|array',
-            'branch_ids.*' => 'exists:branches,id',
-        ]);
-        $user = User::create([
+            'branch_ids.*' => ['integer', $this->assignableBranchRule($actor)],
+        ];
+        if ($canManageSalary) {
+            $rules['base_salary'] = 'sometimes|nullable|numeric|min:0|max:999999999999.99';
+        }
+        $validated = $request->validate($rules);
+
+        $attributes = [
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
             'is_active' => $request->boolean('is_active', true),
-        ]);
+        ];
+        if ($canManageSalary && isset($validated['base_salary'])) {
+            $attributes['base_salary'] = $validated['base_salary'];
+        }
+        $user = User::create($attributes);
         $user->assignRole($validated['role']);
         // Zero branch assignment = no branch access (fail-closed), never global.
         // Unrestricted roles (super_admin/admin) ignore assignments server-side.
@@ -60,16 +92,28 @@ class RoleController extends Controller
     {
 
         $this->authorize('users.manage');
-        $validated = $request->validate([
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+        abort_unless($this->canManageUser($actor, $user), 404);
+        $assignableRoleNames = $this->assignableRoles($actor)->pluck('name')->all();
+        $canManageSalary = $actor->hasWebPermission('commission.mark_paid');
+        $rules = [
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => 'nullable|string|min:8',
-            'role' => 'required|exists:roles,name',
+            'role' => ['required', Rule::in($assignableRoleNames)],
             'is_active' => 'nullable|boolean',
             'branch_ids' => 'nullable|array',
-            'branch_ids.*' => 'exists:branches,id',
-        ]);
+            'branch_ids.*' => ['integer', $this->assignableBranchRule($actor)],
+        ];
+        if ($canManageSalary) {
+            $rules['base_salary'] = 'sometimes|nullable|numeric|min:0|max:999999999999.99';
+        }
+        $validated = $request->validate($rules);
         $data = ['name' => $validated['name'], 'email' => $validated['email'], 'is_active' => $request->boolean('is_active', true)];
+        if ($canManageSalary && isset($validated['base_salary'])) {
+            $data['base_salary'] = $validated['base_salary'];
+        }
         if (! empty($validated['password'])) {
             $data['password'] = Hash::make($validated['password']);
         }
@@ -93,6 +137,9 @@ class RoleController extends Controller
     {
 
         $this->authorize('users.manage');
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+        abort_unless($this->canManageUser($actor, $user), 404);
         if ($user->id === auth()->id()) {
             return back()->with('error', 'Tidak bisa hapus diri sendiri.');
         }
@@ -103,6 +150,62 @@ class RoleController extends Controller
         $user->delete();
 
         return back()->with('success', 'User dihapus.');
+    }
+
+    /**
+     * @return Collection<int, Role>
+     */
+    private function assignableRoles(User $actor)
+    {
+        $actorPermissions = $actor->getAllPermissions()->pluck('name');
+
+        return Role::query()
+            ->with('permissions')
+            ->where('guard_name', 'web')
+            ->orderBy('name')
+            ->get()
+            ->filter(function (Role $role) use ($actor, $actorPermissions): bool {
+                if (in_array($role->name, ['admin', 'super_admin'], true)) {
+                    return $actor->hasRole('super_admin', 'web');
+                }
+
+                if ($actor->hasWebPermission('role.edit')) {
+                    return true;
+                }
+
+                return $role->permissions->pluck('name')->diff($actorPermissions)->isEmpty();
+            })
+            ->values();
+    }
+
+    private function canManageUser(User $actor, User $target): bool
+    {
+        if (! $actor->hasRole('super_admin', 'web')) {
+            $assignableRoleNames = $this->assignableRoles($actor)->pluck('name')->all();
+            if (! $target->roles()->whereIn('roles.name', $assignableRoleNames)->exists()) {
+                return false;
+            }
+        }
+
+        if ($actor->hasUnrestrictedBranchAccess()) {
+            return true;
+        }
+
+        $branchIds = $actor->branchAccess()->branchIds;
+
+        return $target->branches()->whereIn('branches.id', $branchIds)->exists()
+            && ! $target->branches()->whereNotIn('branches.id', $branchIds)->exists();
+    }
+
+    private function assignableBranchRule(User $actor): Exists
+    {
+        $rule = Rule::exists('branches', 'id')->where('is_active', true);
+
+        if (! $actor->hasUnrestrictedBranchAccess()) {
+            $rule->whereIn('id', $actor->branchAccess()->branchIds);
+        }
+
+        return $rule;
     }
 
     // ===== ROLE MANAGEMENT =====

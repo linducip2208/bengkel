@@ -61,7 +61,7 @@ Settings - {{ config('app.name') }}
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Logo</label>
-                        <input type="file" name="logo" class="form-control" accept="image/*">
+                            <input type="file" name="logo" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                         @if(!empty($settings['company_logo']))
                             <div class="mt-2">
                                 <img src="{{ asset('storage/' . $settings['company_logo']) }}" style="max-height:100px;border:1px solid #ddd;border-radius:8px;padding:6px;">
@@ -133,8 +133,8 @@ Settings - {{ config('app.name') }}
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Password</label>
-                            <input type="password" name="settings[smtp_password]" class="form-control" placeholder="{{ !empty($emailSettings['smtp_password']) ? '(tersimpan)' : '' }}" autocomplete="new-password">
-                            @if(!empty($emailSettings['smtp_password']))<small class="text-muted">Password tersimpan. Kosongkan jika tidak ingin diubah.</small>@endif
+                            <input type="password" name="settings[smtp_password]" class="form-control" placeholder="{{ $hasSmtpPassword ? '(tersimpan)' : '' }}" autocomplete="new-password">
+                            @if($hasSmtpPassword)<small class="text-muted">Password tersimpan. Kosongkan jika tidak ingin diubah.</small>@endif
                         </div>
                     </div>
                     <div class="row mb-3">
@@ -168,7 +168,8 @@ Settings - {{ config('app.name') }}
                     </div>
                     <div class="mb-3">
                         <label class="form-label">API Key</label>
-                        <input type="text" name="settings[whatsapp_api_key]" class="form-control" value="{{ $whatsappSettings['whatsapp_api_key'] ?? '' }}">
+                        <input type="password" name="settings[whatsapp_api_key]" class="form-control" placeholder="{{ $hasWhatsappApiKey ? '(tersimpan)' : '' }}" autocomplete="new-password">
+                        @if($hasWhatsappApiKey)<small class="text-muted">API key tersimpan. Kosongkan jika tidak ingin diubah.</small>@endif
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Device/Sender ID</label>

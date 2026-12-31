@@ -36,8 +36,8 @@
                     <td><a href="{{ route('equipment.show', $eq) }}"><strong>{{ $eq->name }}</strong></a></td>
                     <td><span class="badge bg-light text-dark">{{ $eq->category }}</span></td>
                     <td>
-                        @php $s = ['available'=>'Hijau','in_use'=>'Biru','maintenance'=>'Kuning','broken'=>'Merah']; $c = ['available'=>'success','in_use'=>'info','maintenance'=>'warning','broken'=>'danger']; $l = ['available'=>'Tersedia','in_use'=>'Dipakai','maintenance'=>'Maintenance','broken'=>'Rusak']; @endphp
-                        <span class="badge bg-{{ $c[$eq->status] }}">{{ $l[$eq->status] }}</span>
+                        @php $c = ['available'=>'success','active'=>'success','in_use'=>'info','maintenance'=>'warning','broken'=>'danger']; $l = ['available'=>'Tersedia','active'=>'Tersedia','in_use'=>'Dipakai','maintenance'=>'Maintenance','broken'=>'Rusak']; @endphp
+                        <span class="badge bg-{{ $c[$eq->status] ?? 'secondary' }}">{{ $l[$eq->status] ?? ucfirst($eq->status) }}</span>
                     </td>
                     <td>
                         @if($eq->is_due_maintenance)

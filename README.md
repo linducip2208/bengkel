@@ -53,6 +53,9 @@ Setiap Service modern mengikuti alur domain yang tersimpan di database. Temuan d
 | Start, pause, resume and finish execution actions | Aksi mulai, jeda, lanjutkan dan selesai | بدء وإيقاف مؤقت واستئناف وإنهاء العمل |
 | QC pass/fail, mandatory failure reason and rework | QC lulus/gagal, alasan wajib dan rework | نجاح/فشل الفحص النهائي وسبب الفشل وإعادة العمل |
 | Service history and next-service reminders | Riwayat servis dan pengingat servis berikutnya | سجل الخدمة وتذكيرات الصيانة القادمة |
+| Booking calendar, branch business hours, and holiday schedules | Kalender booking, jam operasional cabang, dan jadwal hari libur | تقويم الحجوزات وساعات عمل الفروع وجداول العطلات |
+| Reusable service packages and subcontractor records | Paket servis yang dapat digunakan ulang dan pencatatan subkontraktor | باقات خدمة قابلة لإعادة الاستخدام وسجلات المتعاقدين |
+| Washbay availability/occupancy and equipment maintenance schedules | Status/pemakaian washbay dan jadwal perawatan peralatan | توفر أحواض الغسيل وإشغالها وجداول صيانة المعدات |
 
 ### 2. Estimates and customer approval / Estimasi dan approval / التقديرات وموافقة العميل
 
@@ -86,6 +89,7 @@ Setiap Service modern mengikuti alur domain yang tersimpan di database. Temuan d
 ### 4. Inventory and parts / Inventory dan parts / المخزون وقطع الغيار
 
 - Products, product types, units, variations, selling-price groups, suppliers, supplier prices, warehouses, transfers, purchase orders, purchase requisitions, receiving, returns, stock adjustments, stock history, and reservations.
+- Product imports, stock opname, reorder suggestions that can create purchase orders, and product barcode printing.
 - Branch-aware stock records and immutable stock history.
 - Approval creates reservation only; estimate draft/send never changes stock.
 - Modern estimate invoice conversion is the single workshop consumption boundary; invoice reversal restores stock exactly once.
@@ -103,30 +107,42 @@ Setiap Service modern mengikuti alur domain yang tersimpan di database. Temuan d
 ### 6. Customer, vehicle and fleet / Customer, kendaraan dan fleet / العملاء والمركبات والأساطيل
 
 - Customer master data, customer groups, customer login portal, vehicle brands/types, fuel types, cities, states, countries, colors, vehicle images, and service history.
+- Customer import for onboarding existing customer records.
 - Fleet contracts, fleet contract vehicles, insurance claims, warranty claims, recalls, and supplier claims.
 - Public service tracking, invoice links, surveys, reviews, loyalty transactions, vouchers, and campaigns.
 
 ### 7. POS and sales / POS dan penjualan / نقاط البيع والمبيعات
 
 - POS sessions, cash denominations, held POS transactions, sales orders, sales parts, sale returns, invoice printing, payment methods, payment gateways, and payment links.
+- Thermal, label, and A4 printer setup/testing; thermal invoice and job-card printing; POS cash-drawer trigger.
 - Sales/POS flows are intentionally separate from the modern workshop invoice guard.
 
 ### 8. Reports and operations / Laporan dan operasional / التقارير والعمليات
 
-- Sales, service, financial, stock, income, expense, technician commission, vehicle/service, and operational reporting.
+- Sales, service, financial, stock, income, expense, technician work-time/commission, vehicle/service, and operational reporting.
 - PDF and spreadsheet exports where supported.
 - Dashboard service statistics, pending work, completed work, finance summaries, notifications, and branch-aware data.
 - Workshop Service Detail displays authoritative current stage and next action from `WorkshopProgressService`.
 
-### 9. Administration and security / Administrasi dan keamanan / الإدارة والأمان
+### 9. HRM and workforce / HRM dan SDM / إدارة الموارد البشرية والقوى العاملة
 
-- Multi-branch assignment and branch isolation for web and API data.
+- Staff attendance with clock-in/out and monthly attendance views.
+- Period salary generation using base salary and technician commissions, payment status, and downloadable PDF payslips.
+- Leave requests with approval/rejection workflow; branch holiday schedules.
+- Technician skill matrix and commission management/payouts.
+
+**Indonesia:** Mencakup absensi clock-in/clock-out, pembuatan gaji per periode dan slip PDF, pengajuan serta persetujuan cuti, kalender hari libur, matriks keterampilan teknisi, dan pengelolaan pembayaran komisi.
+
+### 10. Administration and security / Administrasi dan keamanan / الإدارة والأمان
+
+- Company and branch management, multi-branch assignment, and branch isolation for web and API data.
 - Roles and permissions: `super_admin`, `admin`, `manager`, `kasir`, `mekanik`, `service_advisor`, and `inventory`.
 - User, role, permission, activity log, notes, settings, invoice schemes, printers, custom fields, two-factor authentication, and license pairing.
+- Notification-template management/preview, email logs, and permission-checked database backup/download.
 - Private storage for payment proofs and attachments with authenticated download routes.
 - Server-side authorization and business guards; UI visibility is not the only protection.
 
-### 10. Marketing, documentation and SEO / Marketing, dokumentasi dan SEO / التسويق والتوثيق وتحسين البحث
+### 11. Marketing, documentation and SEO / Marketing, dokumentasi dan SEO / التسويق والتوثيق وتحسين البحث
 
 - Public landing page, `/docs`, blog, RSS feed, sitemap, robots rules, public tracking, public estimate approval, and public invoice pages.
 - Programmatic SEO pages for best services, alternatives, comparisons, categories, and blog content.
@@ -137,12 +153,15 @@ Setiap Service modern mengikuti alur domain yang tersimpan di database. Temuan d
 
 | Area | Routes |
 |---|---|
-| Public | `/`, `/login`, `/docs`, `/blog`, `/blog/{slug}`, `/blog/feed.xml`, `/sitemap.xml`, `/robots.txt` |
-| Workshop | `/bookings`, `/services`, `/services/{service}`, `/jobcards`, `/observations`, `/findings`, `/work-packages`, `/work-tasks`, `/qc` |
+| Public | `/`, `/booking`, `/login`, `/docs`, `/blog`, `/blog/{slug}`, `/estimate/{token}`, `/approve/{token}`, `/track/{token}`, `/survey/{token}`, `/blog/feed.xml`, `/sitemap.xml`, `/robots.txt` |
+| Workshop | `/bookings`, `/bookings/calendar`, `/services`, `/services/{service}`, `/jobcards`, `/observations`, `/findings`, `/work-packages`, `/work-tasks`, `/qc`, `/service-packages`, `/subcontractors`, `/washbays`, `/equipment`, `/business-hours`, `/holidays` |
 | Commercial | `/estimates`, `/invoices`, `/payments`, `/gate-passes` |
-| Inventory | `/products`, `/purchases`, `/purchase-orders`, `/warehouses`, `/stock-adjustments`, `/stock-histories`, `/stock-transfers` |
+| Inventory | `/products`, `/products/import`, `/products/stock-opname`, `/products/reorder`, `/purchases`, `/purchases/return`, `/purchase-orders`, `/purchase-requisitions`, `/warehouses`, `/stock-adjustments`, `/stock-histories`, `/stock-transfers` |
 | Finance | `/finance/coa`, `/finance/journal`, `/incomes`, `/expenses`, `/petty-cash`, `/budgets`, `/bank-accounts`, `/bank-reconciliations` |
-| Customer | `/customers`, `/customer/dashboard`, `/customer/invoice/{id}`, `/track/{token}`, `/survey/{token}` |
+| HRM | `/hrm/attendance`, `/hrm/salary`, `/hrm/leaves`, `/commissions`, `/technician-skills` |
+| Administration | `/companies`, `/branches`, `/settings/backup`, `/printers`, `/notification-templates` |
+| Customer | `/customers`, `/customers/import`, `/customer/login`, `/customer/dashboard`, `/customer/invoice/{id}`, `/track/{token}`, `/survey/{token}` |
+| Marketing | `/marketing/campaign`, `/blog-admin` |
 | API | `/api/v1/bookings`, `/api/v1/services`, `/api/v1/invoices`, `/api/v1/invoices/{invoice}/payments`, `/api/v1/products`, `/api/v1/sales`, `/api/v1/reports/*` |
 
 Run `php artisan route:list` for the complete route inventory.

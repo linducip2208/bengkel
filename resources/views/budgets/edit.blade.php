@@ -11,9 +11,9 @@
         @method('PUT')
         <div class="row g-3">
             <div class="col-md-4">
-                <label class="form-label">Cabang</label>
-                <select name="branch_id" class="form-select @error('branch_id') is-invalid @enderror">
-                    <option value="">Semua Cabang</option>
+                <label class="form-label">Cabang @unless($canSetGlobalBudget)<span class="text-danger">*</span>@endunless</label>
+                <select name="branch_id" class="form-select @error('branch_id') is-invalid @enderror" @unless($canSetGlobalBudget) required @endunless>
+                    @if($canSetGlobalBudget)<option value="">Semua Cabang</option>@endif
                     @foreach($branches as $b)
                         <option value="{{ $b->id }}" {{ old('branch_id', $budget->branch_id) == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
                     @endforeach
@@ -35,7 +35,7 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label">Jumlah <span class="text-danger">*</span></label>
-                <input type="number" step="0.01" min="0" name="amount" class="form-control @error('amount') is-invalid @enderror" value="{{ old('amount', $budget->amount) }}" required>
+                <input type="number" step="0.01" min="0" max="9999999999999.99" name="amount" class="form-control @error('amount') is-invalid @enderror" value="{{ old('amount', $budget->amount) }}" required>
                 @error('amount') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-8">

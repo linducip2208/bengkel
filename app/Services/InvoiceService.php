@@ -438,7 +438,8 @@ class InvoiceService extends BaseService
         foreach (self::demandByProduct($items) as $pid => $qty) {
             $stock = $stockRecords[$pid] ?? null;
             if ($stock && $stock->quantity < $qty) {
-                $name = $products[$pid]?->name ?? "ID {$pid}";
+                $product = $products->get($pid);
+                $name = $product?->name ?? "ID {$pid}";
                 throw new \RuntimeException("Stok \"{$name}\" tidak cukup: tersedia {$stock->quantity}, dibutuhkan {$qty}.");
             }
         }

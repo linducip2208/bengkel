@@ -664,6 +664,8 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/email-logs/{emailLog}', [EmailLogController::class, 'destroy'])->name('email-logs.destroy')->middleware('can.perm:email-log.delete');
 
     // --- Equipment / Peralatan ---
+    Route::post('/equipment/{equipment}/maintenance-logs', [EquipmentController::class, 'storeMaintenanceLog'])
+        ->name('equipment.maintenance-logs.store')->middleware('can.perm:equipment.edit');
     Route::resource('equipment', EquipmentController::class)->middleware('can.module:equipment');
 
     // --- Subcontractors ---

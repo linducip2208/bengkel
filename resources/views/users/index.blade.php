@@ -87,12 +87,12 @@
                 <div class="mb-3">
                     <label class="form-label" for="password{{ $u->id }}">Password Baru</label>
                     <div class="input-group">
-                        <input type="password" name="password" id="password{{ $u->id }}" class="form-control" minlength="6" autocomplete="new-password" aria-describedby="passwordHelp{{ $u->id }}">
+                        <input type="password" name="password" id="password{{ $u->id }}" class="form-control" minlength="8" autocomplete="new-password" aria-describedby="passwordHelp{{ $u->id }}">
                         <button type="button" class="btn btn-outline-secondary password-toggle" data-target="password{{ $u->id }}" aria-label="Tampilkan password" aria-pressed="false">
                             <i class="bi bi-eye" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div id="passwordHelp{{ $u->id }}" class="form-text">Kosongkan jika password tidak ingin diganti. Minimal 6 karakter.</div>
+                    <div id="passwordHelp{{ $u->id }}" class="form-text">Kosongkan jika password tidak ingin diganti. Minimal 8 karakter.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="role{{ $u->id }}">Role</label>
@@ -100,6 +100,13 @@
                         @foreach($roles as $r)<option value="{{ $r->name }}" {{ ($editingUserId === $u->id ? old('role') === $r->name : $u->hasRole($r->name)) ? 'selected' : '' }}>{{ $r->name }}</option>@endforeach
                     </select>
                 </div>
+                @if($canManageSalary)
+                <div class="mb-3">
+                    <label class="form-label" for="baseSalary{{ $u->id }}">Gaji Pokok Bulanan (Rp)</label>
+                    <input type="number" name="base_salary" id="baseSalary{{ $u->id }}" class="form-control @if($editingUserId === $u->id && $errors->has('base_salary')) is-invalid @endif" min="0" step="0.01" value="{{ $editingUserId === $u->id ? old('base_salary', $u->base_salary ?? 0) : ($u->base_salary ?? 0) }}" required>
+                    @if($editingUserId === $u->id) @error('base_salary')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif
+                </div>
+                @endif
                 <div class="mb-3">
                     <label class="form-label">Cabang (kosong = tanpa akses cabang)</label>
                     @php($assignedBranches = $editingUserId === $u->id && old('branch_ids') !== null ? old('branch_ids', []) : $u->branches->pluck('id')->all())
@@ -133,10 +140,13 @@
     <div class="modal-body">
         <div class="mb-2"><label class="form-label">Nama <span class="text-danger">*</span></label><input type="text" name="name" class="form-control @error('name') is-invalid @enderror" value="{{ old('name') }}" required>@error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
         <div class="mb-2"><label class="form-label">Email <span class="text-danger">*</span></label><input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}" required>@error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
-        <div class="mb-2"><label class="form-label">Password <span class="text-danger">*</span></label><input type="password" name="password" class="form-control @error('password') is-invalid @enderror" required minlength="6" autocomplete="new-password">@error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+        <div class="mb-2"><label class="form-label">Password <span class="text-danger">*</span></label><input type="password" name="password" class="form-control @error('password') is-invalid @enderror" required minlength="8" autocomplete="new-password">@error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
         <div class="mb-2"><label class="form-label">Role <span class="text-danger">*</span></label><select name="role" class="form-select @error('role') is-invalid @enderror" required>
             @foreach($roles as $r)<option value="{{ $r->name }}" {{ old('role') === $r->name ? 'selected' : '' }}>{{ $r->name }}</option>@endforeach
         </select>@error('role')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+        @if($canManageSalary)
+        <div class="mb-2"><label class="form-label">Gaji Pokok Bulanan (Rp) <span class="text-danger">*</span></label><input type="number" name="base_salary" class="form-control @error('base_salary') is-invalid @enderror" min="0" step="0.01" value="{{ old('base_salary', 0) }}" required>@error('base_salary')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
+        @endif
         <div class="mb-2"><label class="form-label">Cabang (kosong = tanpa akses cabang)</label>
             <div class="border rounded p-2" style="max-height: 160px; overflow-y: auto;">
                 @forelse($branches ?? [] as $b)

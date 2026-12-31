@@ -837,7 +837,12 @@
 
         @php
             try {
-                $allBranches = \App\Models\Branch::where('is_active', true)->orderBy('name')->get();
+                $branchQuery = \App\Models\Branch::where('is_active', true);
+                $currentUser = auth()->user();
+                if ($currentUser && ! $currentUser->hasUnrestrictedBranchAccess()) {
+                    $branchQuery->whereIn('id', $currentUser->branchAccess()->branchIds);
+                }
+                $allBranches = $branchQuery->orderBy('name')->get();
             } catch (\Throwable $e) {
                 $allBranches = collect();
             }

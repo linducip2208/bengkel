@@ -1,4 +1,4 @@
-# FEATURE-INVENTORY (berbasis source code, 06-Dec-2026)
+# FEATURE-INVENTORY (baseline source code 06-Dec-2026; addendum 28-Dec-2026)
 
 Legenda: IMPLEMENTED / PARTIALLY / NOT IMPLEMENTED.
 
@@ -46,3 +46,11 @@ Legenda: IMPLEMENTED / PARTIALLY / NOT IMPLEMENTED.
 - Activity log manual-call: PARTIALLY (bukan observer global). Queue default database, scheduler 12 jadwal: PARTIALLY (kirim sinkron, tanpa retry/backoff).
 - File upload: web privat (local) + API validasi mime/size + branch-scope: IMPLEMENTED (foto kendaraan di public = roadmap).
 - XSS/CSRF/SecurityHeaders/rate-limit/webhook HMAC: IMPLEMENTED.
+
+## Addendum 28-Dec-2026 (working-tree changes, regression-tested)
+- Business hours, hari libur, budget, petty cash, washbay, dan equipment: branch-scoped CRUD dan validasi input; washbay memakai state guard/row lock; equipment memiliki maintenance log.
+- HRM: clock-in/out, payroll berbasis base salary, status pembayaran slip yang tidak dapat dibuka ulang, validasi overlap/transisi cuti, dan branch scope pada roster, payroll, slip, serta aksi cuti.
+- Komisi teknisi: timer idempoten; payout tunggal/batch hanya untuk service selesai; report dibatasi branch.
+- Settings/admin: masking secret, upload logo terbatas, backup download tervalidasi, filter email log, dan user/role/branch management dengan proteksi privileged fields.
+- Petty-cash replenishment: didukung; jurnal petty cash dan tutup buku tetap PARTIALLY / NOT IMPLEMENTED sebagaimana baseline.
+- Bukti regression lokal 28-Dec-2026: SQLite 560 tests (559 passed, 1 skipped) dan isolated MySQL 8.4.9 fresh migration + full suite 560/560. Staging MySQL dan UI/hardware QA masih menunggu.

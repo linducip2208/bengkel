@@ -12,7 +12,11 @@ class Attendance extends Model
 {
     use HasBranchScope;
 
-    protected $casts = ['date' => 'date'];
+    protected $casts = [
+        'date' => 'date',
+        'clock_in' => 'datetime',
+        'clock_out' => 'datetime',
+    ];
 
     public function user(): BelongsTo
     {

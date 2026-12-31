@@ -21,16 +21,16 @@
                 </select>
                 @error('day_of_week') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
-            <div class="col-md-3">
+            <div class="col-md-3 business-hour-time-field">
                 <label class="form-label">Jam Buka <span class="text-danger">*</span></label>
-                <input type="time" name="open_time" class="form-control @error('open_time') is-invalid @enderror"
-                    value="{{ old('open_time', \Carbon\Carbon::parse($businessHour->open_time)->format('H:i')) }}" required>
+                <input type="time" name="open_time" id="openTime" class="form-control @error('open_time') is-invalid @enderror"
+                    value="{{ old('open_time', $businessHour->open_time ? \Carbon\Carbon::parse($businessHour->open_time)->format('H:i') : '') }}">
                 @error('open_time') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
-            <div class="col-md-3">
+            <div class="col-md-3 business-hour-time-field">
                 <label class="form-label">Jam Tutup <span class="text-danger">*</span></label>
-                <input type="time" name="close_time" class="form-control @error('close_time') is-invalid @enderror"
-                    value="{{ old('close_time', \Carbon\Carbon::parse($businessHour->close_time)->format('H:i')) }}" required>
+                <input type="time" name="close_time" id="closeTime" class="form-control @error('close_time') is-invalid @enderror"
+                    value="{{ old('close_time', $businessHour->close_time ? \Carbon\Carbon::parse($businessHour->close_time)->format('H:i') : '') }}">
                 @error('close_time') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
             <div class="col-12">
@@ -45,4 +45,23 @@
         </div>
     </form>
 </div></div>
+<script>
+    const closedToggle = document.getElementById('is_closed');
+    const openTime = document.getElementById('openTime');
+    const closeTime = document.getElementById('closeTime');
+
+    function syncBusinessHours() {
+        const closed = closedToggle.checked;
+        openTime.required = !closed;
+        closeTime.required = !closed;
+        openTime.disabled = closed;
+        closeTime.disabled = closed;
+        document.querySelectorAll('.business-hour-time-field').forEach((field) => {
+            field.classList.toggle('d-none', closed);
+        });
+    }
+
+    closedToggle.addEventListener('change', syncBusinessHours);
+    syncBusinessHours();
+</script>
 @endsection
